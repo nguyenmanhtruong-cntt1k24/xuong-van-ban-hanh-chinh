@@ -1,0 +1,8 @@
+vendor/
+__pycache__/
+*.pyc
+.vercel/
+.env
+.env.*
+verification-*.docx
+public/
