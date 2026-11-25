@@ -3,14 +3,11 @@
   "buildCommand": "node build.mjs",
   "outputDirectory": "public",
   "functions": {
-    "api/index.py": {
+    "api/*.py": {
       "maxDuration": 180,
       "excludeFiles": "{vendor/**,verification-*.docx,__pycache__/**,public/**}"
     }
   },
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index" }
-  ],
   "headers": [
     {
       "source": "/(.*)",
