@@ -6,3 +6,4 @@ __pycache__/
 .env.*
 verification-*.docx
 public/
+deployment-transfer.json

@@ -46,3 +46,9 @@ https://github.com/Amberg/DocxTemplater
 
 Bản cũ tại thư mục cha được giữ nguyên. Không cần mở index.html trực tiếp;
 hãy dùng server.py để chức năng xuất Word và AI hoạt động.
+
+TRIỂN KHAI VERCEL
+- api/index.py dùng chung Handler với server.py.
+- requirements.txt để Vercel cài python-docx cho Linux/Python 3.12.
+- build.mjs chuẩn bị public/ chỉ chứa giao diện; vercel.json định tuyến API.
+- Không đưa vendor, .env, bản Word kiểm thử hay tệp truyền triển khai lên Git.
