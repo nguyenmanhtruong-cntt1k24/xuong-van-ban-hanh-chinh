@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {levels} from './api';
+import {levels} from './ui-utils';
 import {Paper} from './main';
 import type {Template} from './types';
 

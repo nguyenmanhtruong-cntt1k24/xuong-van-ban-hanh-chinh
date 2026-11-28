@@ -1,3 +1,4 @@
+using VanBan.Repositories;
 using System.Text.Json.Nodes;
 
 namespace VanBan;
@@ -26,17 +27,17 @@ public static class Bundle
         }
     }
     static void ValidateNames(List<string> names) => J.Require(names.Distinct().Count() == names.Count && names.All(n => n.Length is >= 1 and <= 200 && n == n.Trim()), "Danh mục đơn vị không hợp lệ.");
-    public static JsonObject Export(Db db)
+    public static JsonObject Export(IUnitOfWork db)
     {
         var templates = new JsonArray();
-        foreach (var row in db.Rows("SELECT DuLieuJson,ThuTu,DangSuDung,DaXoa FROM dbo.MauVanBan ORDER BY ThuTu,MaMau"))
+        foreach (var row in db.Templates.ListForExport())
         {
             var source = Db.Object(row[0]); var item = new JsonObject(); foreach (var (key, value) in source) if (Keys.Contains(key)) item[key] = value?.DeepClone();
             templates.Add(new JsonObject { ["item"] = item, ["order"] = Db.Int(row[1]), ["active"] = Db.Bool(row[2]), ["deleted"] = Db.Bool(row[3]) });
         }
-        var bundle = new JsonObject { ["format"] = 1, ["templates"] = templates, ["tags"] = J.Array(db.Rows("SELECT TenThe FROM dbo.The ORDER BY TenThe").Select(r => (string)r[0]!)), ["units"] = J.Array(Storage.Units(db)) }; Validate(bundle); return bundle;
+        var bundle = new JsonObject { ["format"] = 1, ["templates"] = templates, ["tags"] = J.Array(db.Catalog.ListTagNames().Select(r => (string)r[0]!)), ["units"] = J.Array(Storage.Units(db)) }; Validate(bundle); return bundle;
     }
-    public static JsonObject Import(Db db, JsonObject bundle)
+    public static JsonObject Import(IUnitOfWork db, JsonObject bundle)
     {
         Validate(bundle); Management.EnsureTags(db, bundle.Strings("tags")); var records = Management.LockUnits(db);
         var units = (bundle.ContainsKey("units") ? bundle.Strings("units") : []).Concat(((JsonArray)bundle["templates"]!).SelectMany(r => r!["item"] is JsonObject item && item.ContainsKey("units") ? item.Strings("units") : [])).Distinct();
@@ -44,16 +45,16 @@ public static class Bundle
         {
             var existing = records.FirstOrDefault(r => string.Equals((string)r[1]!, name, StringComparison.OrdinalIgnoreCase));
             J.Require(existing is null || !Db.Bool(existing[2]), "Snapshot tham chiếu đơn vị đã gỡ; không tự khôi phục đơn vị.");
-            if (existing is null) db.Execute("IF NOT EXISTS(SELECT 1 FROM dbo.DonVi WITH(UPDLOCK,HOLDLOCK) WHERE TenDonVi=@p0) INSERT dbo.DonVi(TenDonVi) VALUES(@p0)", name);
+            if (existing is null) db.Catalog.EnsureUnit(name);
         }
         var inserted = 0; var skipped = 0;
         foreach (var r in (JsonArray)bundle["templates"]!)
         {
             var row = (JsonObject)r!; var item = (JsonObject)row["item"]!.DeepClone(); var id = item.String("id");
-            if (db.Row("SELECT MaMau FROM dbo.MauVanBan WITH(UPDLOCK,HOLDLOCK) WHERE MaMau=@p0", id) is not null) { skipped++; continue; }
+            if (db.Templates.LockId(id) is not null) { skipped++; continue; }
             item["tags"] = J.Array(Management.EnsureTags(db, item.ContainsKey("tags") ? item.Strings("tags") : [])); item["units"] = J.Array(Storage.ValidateUnits(db, item));
-            db.Execute("INSERT dbo.MauVanBan(MaMau,NhomCongViec,TieuDe,DuLieuJson,ThuTu,DangSuDung,DaXoa) VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6)", id, item.String("cat"), item.String("title"), item.ToJsonString(), row.Integer("order"), row.Boolean("active"), row.Boolean("deleted"));
-            db.Execute("INSERT dbo.PhienBanMau(MaMau,SoPhienBan,DuLieuJson,DangSuDung,DaXoa,HanhDong) SELECT MaMau,SoPhienBan,DuLieuJson,DangSuDung,DaXoa,'baseline' FROM dbo.MauVanBan WHERE MaMau=@p0", id); inserted++;
+            db.Templates.InsertImported(id, item.String("cat"), item.String("title"), item.ToJsonString(), row.Integer("order"), row.Boolean("active"), row.Boolean("deleted"));
+            db.Templates.RecordBaseline(id); inserted++;
         }
         return new JsonObject { ["inserted"] = inserted, ["skipped"] = skipped };
     }

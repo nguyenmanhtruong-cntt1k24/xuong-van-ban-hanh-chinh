@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using VanBan.Repositories;
 using System.Data;
 using System.Text.Json.Nodes;
 
@@ -7,8 +8,13 @@ namespace VanBan;
 public sealed class ApiError(int status, string message) : Exception(message) { public int Status { get; } = status; }
 
 // Each operation owns a transaction. Bound parameters are used for every user value.
-public sealed class Db : IDisposable
+public sealed class Db : IUnitOfWork
 {
+    public IAccountsRepository Accounts { get; }
+    public ITemplatesRepository Templates { get; }
+    public ICatalogRepository Catalog { get; }
+    public IStateRepository State { get; }
+    public IAuditRepository Audit { get; }
     public SqlConnection Connection { get; }
     public SqlTransaction Transaction { get; }
     public Db(IConfiguration config)
@@ -18,6 +24,11 @@ public sealed class Db : IDisposable
         Connection = new SqlConnection(connection);
         Connection.Open();
         Transaction = Connection.BeginTransaction(IsolationLevel.Serializable);
+        Accounts = new SqlAccountsRepository(this);
+        Templates = new SqlTemplatesRepository(this);
+        Catalog = new SqlCatalogRepository(this);
+        State = new SqlStateRepository(this);
+        Audit = new SqlAuditRepository(this);
     }
     public SqlCommand Command(string sql, params object?[] values)
     {
@@ -43,6 +54,11 @@ public sealed class Db : IDisposable
     }
     public object?[]? Row(string sql, params object?[] values) => Rows(sql, values).FirstOrDefault();
     public int Execute(string sql, params object?[] values) { using var command = Command(sql, values); return command.ExecuteNonQuery(); }
+    public void CheckSchema()
+    {
+        foreach (var table in new[] { "TaiKhoan", "PhienDangNhap", "GioiHanDangNhap", "MauVanBan", "BanNhap", "ThietLapNguoiDung", "HoSoTrinhDuyet", "The", "DonVi", "PhienBanMau", "NhatKyQuanTri", "NangCapUngDung" })
+            Rows($"SELECT TOP(0) * FROM dbo.{table}");
+    }
     public void Commit() => Transaction.Commit();
     public void Dispose() { Transaction.Dispose(); Connection.Dispose(); }
     public static JsonObject Object(object? value) => JsonNode.Parse((string)value!)!.AsObject();

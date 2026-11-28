@@ -1,3 +1,4 @@
+using VanBan.Repositories;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -9,19 +10,19 @@ public static partial class Storage
     public static readonly string[] Levels = ["LD", "CV", "KS", "VT", "GV"];
     [GeneratedRegex("^[A-Z0-9-]{1,40}$", RegexOptions.CultureInvariant)] private static partial Regex IdPattern();
     public static string Id(string id) { J.Require(IdPattern().IsMatch(id), "Mã mẫu gồm tối đa 40 chữ in hoa, số hoặc dấu gạch ngang."); return id; }
-    public static List<string> Units(Db db) => db.Rows("SELECT TenDonVi FROM dbo.DonVi WHERE DaXoa=0 ORDER BY MaDonVi").Select(r => (string)r[0]!).ToList();
-    public static List<string> ValidateUnits(Db db, JsonObject data)
+    public static List<string> Units(IUnitOfWork db) => db.Catalog.ListActiveUnitNames().Select(r => (string)r[0]!).ToList();
+    public static List<string> ValidateUnits(IUnitOfWork db, JsonObject data)
     {
         var units = data.ContainsKey("units") ? data.Strings("units") : [];
         var names = Units(db);
         J.Require(units.Distinct().Count() == units.Count && units.All(names.Contains), "Chọn các đơn vị khác nhau trong danh mục của trường."); return units;
     }
-    public static object Snapshot(Db db, Account user)
+    public static object Snapshot(IUnitOfWork db, Account user)
     {
-        var templates = db.Rows("SELECT DuLieuJson FROM dbo.MauVanBan WHERE DangSuDung=1 AND DaXoa=0 ORDER BY ThuTu,MaMau").Select(r => Db.Object(r[0])).ToArray();
+        var templates = db.Templates.ListPublished().Select(r => Db.Object(r[0])).ToArray();
         var state = new JsonObject();
-        foreach (var row in db.Rows("SELECT KhoaThietLap,DuLieuJson FROM dbo.ThietLapNguoiDung WHERE MaTruyCapBam=@p0", user.Profile)) state[(string)row[0]!] = Db.Object(row[1])["value"]?.DeepClone();
-        foreach (var row in db.Rows("SELECT MaMau,DuLieuJson FROM dbo.BanNhap WHERE MaTruyCapBam=@p0", user.Profile)) state["workbench.draft." + row[0]] = Db.Object(row[1]);
+        foreach (var row in db.State.ListSettings(user.Profile)) state[(string)row[0]!] = Db.Object(row[1])["value"]?.DeepClone();
+        foreach (var row in db.State.ListDrafts(user.Profile)) state["workbench.draft." + row[0]] = Db.Object(row[1]);
         return new { state, templates, units = Units(db) };
     }
     public static void ValidateRules(string body, JsonNode? node)
@@ -63,20 +64,17 @@ public static partial class Storage
         else throw new ApiError(400, "Không hỗ trợ loại dữ liệu này.");
         var payload = value?.ToJsonString() ?? "null"; J.Require(Encoding.UTF8.GetByteCount(payload) <= 1000000, "Dữ liệu vượt quá 1 MB."); return payload;
     }
-    public static object Save(Db db, Account user, JsonObject data)
+    public static object Save(IUnitOfWork db, Account user, JsonObject data)
     {
         var key = data.String("key"); var value = data["value"]; var payload = ValidateState(key, value); var draft = key.StartsWith("workbench.draft."); var record = draft ? key[16..] : key;
-        if (draft) J.Require(db.Row("SELECT MaMau FROM dbo.MauVanBan WHERE MaMau=@p0 AND DangSuDung=1 AND DaXoa=0", record) is not null, "Không tìm thấy mẫu văn bản.");
+        if (draft) J.Require(db.Templates.FindPublishedId(record) is not null, "Không tìm thấy mẫu văn bản.");
         else if (key == "stpnd30.practice.fav")
         {
-            var names = db.Rows("SELECT MaMau FROM dbo.MauVanBan").Select(r => (string)r[0]!).ToHashSet();
+            var names = db.Templates.ListIds().Select(r => (string)r[0]!).ToHashSet();
             J.Require(((JsonArray)value!).All(x => names.Contains(x!.GetValue<string>())), "Danh sách chứa mã mẫu không tồn tại.");
         }
         if (!draft) payload = new JsonObject { ["value"] = value?.DeepClone() }.ToJsonString();
-        var table = draft ? "BanNhap" : "ThietLapNguoiDung"; var column = draft ? "MaMau" : "KhoaThietLap";
-        db.Execute("IF NOT EXISTS(SELECT 1 FROM dbo.HoSoTrinhDuyet WITH(UPDLOCK,HOLDLOCK) WHERE MaTruyCapBam=@p0) INSERT dbo.HoSoTrinhDuyet(MaTruyCapBam) VALUES(@p0)", user.Profile);
-        if (db.Execute($"UPDATE dbo.{table} WITH(UPDLOCK,SERIALIZABLE) SET DuLieuJson=@p0,NgayCapNhat=SYSUTCDATETIME() WHERE MaTruyCapBam=@p1 AND {column}=@p2", payload, user.Profile, record) == 0)
-            db.Execute($"INSERT dbo.{table}(MaTruyCapBam,{column},DuLieuJson) VALUES(@p0,@p1,@p2)", user.Profile, record, payload);
+        db.State.Save(user.Profile, record, payload, draft);
         return new { saved = true };
     }
 }
