@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*.local
+**/appsettings.*.local.json
+**/*.user
+private/
+local-runtime/

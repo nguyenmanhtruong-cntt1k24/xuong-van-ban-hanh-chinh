@@ -1,0 +1,31 @@
+/* React uses the original visual system; component logic remains in TypeScript. */
+body{font-family:var(--font-body);background:var(--bg);color:var(--fg)}
+.legacy-catalog .panel{padding:0;box-shadow:none;grid-template-columns:minmax(0,1.05fr) minmax(0,1.6fr) minmax(0,1fr)}
+
+
+.legacy-catalog .panel .muted{font-size:12.5px;margin:0 0 10px}
+.legacy-catalog .unit-filters{max-height:300px;overflow:auto}
+.legacy-catalog .field input{font-size:14px;background:var(--surface-2)}
+.legacy-catalog .how mark.ph{background:var(--ph-bg);color:var(--ph-fg);border-radius:4px;padding:0 3px}
+.legacy-catalog .chip{display:inline-block}
+.legacy-catalog .roles .chip{display:flex}
+.legacy-catalog .card .chip{border-radius:7px}
+.legacy-catalog .template-units{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:12.5px;color:var(--muted)}
+.legacy-catalog .unit-filter{border:1px solid transparent;cursor:pointer}.legacy-catalog .unit-filter:hover{border-color:var(--navy)}
+.legacy-catalog .prompt{white-space:pre-wrap}
+.account-bar .actions{margin:0}
+.connection-status{padding:10px 16px;text-align:center;background:#edf4fa;color:#163d59;font-size:14px}.connection-status.failed{background:#fff4df;color:#80551b}.connection-status button{margin-left:12px;font-size:13px}
+.auth-card h1{font-family:var(--font-body);font-weight:700;margin:17px 0}.auth-card>p{margin:14px 0}.auth-card input{background:white}.auth-card .auth-message{margin-bottom:0}
+.react-modal{font-family:var(--font-body);border:1px solid var(--line);border-radius:14px;color:var(--fg);background:var(--surface)}
+.react-modal .modal-head h2{font-family:var(--font-body);color:inherit;font-size:22px;font-weight:700;line-height:1.35}
+.modal-backdrop{background:#10243bcc}.react-modal.studio{border:0;border-radius:16px;width:min(1280px,96vw);max-height:94vh;color:#153350;box-shadow:0 20px 100px #0005}.react-modal.studio header{position:sticky;top:0;background:#fff;z-index:10}
+.react-modal.studio .studio-body{padding:24px;grid-template-columns:minmax(280px,1fr) minmax(320px,1.4fr);gap:24px}.react-modal.studio .studio-body>section{padding:0 4px;border:0;background:white;min-width:0}.react-modal.studio textarea[aria-label="Nội dung bản thảo"]{min-height:450px;font:18px/1.6 "Times New Roman",serif}
+.react-modal.studio .heading{color:#153350}.react-modal.studio #draft-source{margin-bottom:10px}
+.react-modal.studio .panel{display:block;box-shadow:none}.react-modal.studio details{margin-top:12px}.react-modal.settings{width:min(520px,94vw)}.react-modal.settings .settings-body{padding:24px}.react-modal.settings label{display:block;font-weight:600;margin:14px 0 6px}
+.admin-page{--sidebar-width:258px;min-height:100vh}.admin-page .admin-main{min-width:0}.admin-page .admin-workspace{max-width:1500px}.admin-page .panel{display:block;box-shadow:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:24px}.admin-page .admin-stat-grid .panel{margin:0;padding:22px}.admin-page .admin-stat-grid .panel .muted{font-size:12px}.admin-page .admin-stat-grid .panel>p:last-child{font-size:32px;color:var(--fg)}
+.admin-page .table-wrap table{border-collapse:collapse;width:100%;font-size:14px}.admin-page th,.admin-page td{border-color:var(--line);background:var(--surface);color:var(--fg);padding:16px 20px}.admin-page th{background:var(--surface-2);font-size:12px}.admin-page .admin-stat-grid{margin-bottom:26px}.admin-page .admin-nav a{cursor:pointer}.admin-page .admin-nav a>span{flex-shrink:0}.admin-page .admin-footer{margin-top:20px}.admin-page .admin-status{font-size:14px}.admin-page .admin-page-heading h1{font-size:34px}.admin-page .admin-top-link{cursor:pointer}.admin-page .react-modal .panel{margin-top:0}.admin-page .react-modal label.field{display:flex;margin:0;font-size:14px}.admin-page .react-modal .field input,.admin-page .react-modal .field textarea{width:100%;margin:0}.admin-page .admin-editor .actions{margin:0}
+.paper .head-grid,.paper .sign-grid{display:grid;grid-template-columns:44% 56%;gap:6px}.paper .head-grid{text-align:center}.paper .sign-grid{margin-top:18px}.paper .center{text-align:center;font-weight:700}.paper .note{font-size:12.5px;font-style:italic;color:#444;border-top:1px dashed #999;padding-top:6px}
+@media(min-width:761px){.react-modal.studio .studio-body>section{max-height:calc(94vh - 155px);overflow:auto;scrollbar-gutter:stable}.react-modal.studio textarea[aria-label="Nội dung bản thảo"]{height:50vh;min-height:280px}}
+@media(max-width:900px){.legacy-catalog .panel{grid-template-columns:1fr}.legacy-catalog .selector-panel .unit-step,.legacy-catalog .selector-panel .step:last-child{grid-column:auto;grid-row:auto}}
+@media(max-width:760px){.react-modal.studio .studio-body{grid-template-columns:minmax(0,1fr);padding:16px}.react-modal.studio textarea[aria-label="Nội dung bản thảo"]{min-height:320px}.react-modal.studio .modal-head h2{font-size:18px}.admin-page .admin-page-heading h1{font-size:26px}.admin-page .panel{padding:18px}.admin-page .admin-stat-grid .panel{padding:16px}.admin-page .admin-stat-grid .panel>p:last-child{font-size:27px}}
+@media(max-width:560px){.paper .head-grid,.paper .sign-grid{grid-template-columns:1fr}}

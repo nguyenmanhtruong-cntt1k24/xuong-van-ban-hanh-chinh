@@ -1,0 +1,12 @@
+**/node_modules
+**/bin
+**/obj
+**/dist
+**/.env
+**/.env.*
+**/appsettings.*.local.json
+**/*.log
+private
+local-runtime
+verification
+export-neon-snapshot.py
