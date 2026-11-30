@@ -32,10 +32,10 @@ public static class Bundle
         var templates = new JsonArray();
         foreach (var row in db.Templates.ListForExport())
         {
-            var source = Db.Object(row[0]); var item = new JsonObject(); foreach (var (key, value) in source) if (Keys.Contains(key)) item[key] = value?.DeepClone();
-            templates.Add(new JsonObject { ["item"] = item, ["order"] = Db.Int(row[1]), ["active"] = Db.Bool(row[2]), ["deleted"] = Db.Bool(row[3]) });
+            var source = Db.Object(row.ContentJson); var item = new JsonObject(); foreach (var (key, value) in source) if (Keys.Contains(key)) item[key] = value?.DeepClone();
+            templates.Add(new JsonObject { ["item"] = item, ["order"] = row.SortOrder, ["active"] = row.IsActive, ["deleted"] = row.IsDeleted });
         }
-        var bundle = new JsonObject { ["format"] = 1, ["templates"] = templates, ["tags"] = J.Array(db.Catalog.ListTagNames().Select(r => (string)r[0]!)), ["units"] = J.Array(Storage.Units(db)) }; Validate(bundle); return bundle;
+        var bundle = new JsonObject { ["format"] = 1, ["templates"] = templates, ["tags"] = J.Array(db.Catalog.ListTagNames()), ["units"] = J.Array(Storage.Units(db)) }; Validate(bundle); return bundle;
     }
     public static JsonObject Import(IUnitOfWork db, JsonObject bundle)
     {
@@ -43,8 +43,8 @@ public static class Bundle
         var units = (bundle.ContainsKey("units") ? bundle.Strings("units") : []).Concat(((JsonArray)bundle["templates"]!).SelectMany(r => r!["item"] is JsonObject item && item.ContainsKey("units") ? item.Strings("units") : [])).Distinct();
         foreach (var name in units)
         {
-            var existing = records.FirstOrDefault(r => string.Equals((string)r[1]!, name, StringComparison.OrdinalIgnoreCase));
-            J.Require(existing is null || !Db.Bool(existing[2]), "Snapshot tham chiếu đơn vị đã gỡ; không tự khôi phục đơn vị.");
+            var existing = records.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+            J.Require(existing is null || !existing.IsDeleted, "Snapshot tham chiếu đơn vị đã gỡ; không tự khôi phục đơn vị.");
             if (existing is null) db.Catalog.EnsureUnit(name);
         }
         var inserted = 0; var skipped = 0;

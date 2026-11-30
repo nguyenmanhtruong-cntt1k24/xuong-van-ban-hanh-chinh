@@ -4,7 +4,7 @@ using VanBan.Services;
 namespace VanBan.Controllers;
 
 [Route("api/admin")]
-public sealed class AdministrationController(AdministrationService service) : ControllerBase
+public sealed class AdministrationController(IAdministrationService service) : ControllerBase
 {
     [HttpGet]
     public IResult Snapshot() => Results.Json(service.Snapshot(HttpContext));

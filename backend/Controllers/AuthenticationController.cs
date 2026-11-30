@@ -4,7 +4,7 @@ using VanBan.Services;
 namespace VanBan.Controllers;
 
 [Route("api/auth")]
-public sealed class AuthenticationController(AuthenticationService service) : ControllerBase
+public sealed class AuthenticationController(IAuthenticationService service) : ControllerBase
 {
     [HttpGet]
     public IResult Current() => Results.Json(service.Current(HttpContext));

@@ -1,9 +1,11 @@
+using VanBan.Entities;
+
 namespace VanBan.Repositories;
 
 internal sealed class SqlStateRepository(Db db) : IStateRepository
 {
-    public List<object?[]> ListSettings(string profile) => db.Rows("SELECT KhoaThietLap,DuLieuJson FROM dbo.ThietLapNguoiDung WHERE MaTruyCapBam=@p0", profile);
-    public List<object?[]> ListDrafts(string profile) => db.Rows("SELECT MaMau,DuLieuJson FROM dbo.BanNhap WHERE MaTruyCapBam=@p0", profile);
+    public List<UserSetting> ListSettings(string profile) => db.Entities<UserSetting>("SELECT * FROM dbo.ThietLapNguoiDung WHERE MaTruyCapBam=@p0", profile);
+    public List<DocumentDraft> ListDrafts(string profile) => db.Entities<DocumentDraft>("SELECT * FROM dbo.BanNhap WHERE MaTruyCapBam=@p0", profile);
     public int EnsureProfile(string profile) => db.Execute("IF NOT EXISTS(SELECT 1 FROM dbo.HoSoTrinhDuyet WITH(UPDLOCK,HOLDLOCK) WHERE MaTruyCapBam=@p0) INSERT dbo.HoSoTrinhDuyet(MaTruyCapBam) VALUES(@p0)", profile);
     public void Save(string profile, string key, string json, bool draft)
     {

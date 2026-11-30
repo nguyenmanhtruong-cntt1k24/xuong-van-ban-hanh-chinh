@@ -4,7 +4,7 @@ using VanBan.Services;
 namespace VanBan.Controllers;
 
 [Route("api/data")]
-public sealed class WorkspaceController(WorkspaceService service) : ControllerBase
+public sealed class WorkspaceController(IWorkspaceService service) : ControllerBase
 {
     [HttpGet]
     public IResult Snapshot() => Results.Json(service.Snapshot(HttpContext));

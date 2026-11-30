@@ -3,7 +3,7 @@ using VanBan.Repositories;
 
 namespace VanBan.Services;
 
-public sealed class HealthService(IUnitOfWorkFactory units)
+public sealed class HealthService(IUnitOfWorkFactory units) : IHealthService
 {
     public bool IsReady()
     {

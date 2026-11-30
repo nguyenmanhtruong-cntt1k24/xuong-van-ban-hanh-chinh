@@ -4,7 +4,7 @@ using VanBan.Services;
 namespace VanBan.Controllers;
 
 [Route("api/health")]
-public sealed class HealthController(HealthService service) : ControllerBase
+public sealed class HealthController(IHealthService service) : ControllerBase
 {
     [HttpGet]
     public IResult Get() => service.IsReady()

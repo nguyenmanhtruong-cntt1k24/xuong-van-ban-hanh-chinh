@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using VanBan.Data;
 using Microsoft.Data.SqlClient;
 using VanBan.Repositories;
 using System.Data;
@@ -17,13 +19,15 @@ public sealed class Db : IUnitOfWork
     public IAuditRepository Audit { get; }
     public SqlConnection Connection { get; }
     public SqlTransaction Transaction { get; }
+    internal ApplicationDbContext Context { get; }
     public Db(IConfiguration config)
     {
-        var connection = config.GetConnectionString("DefaultConnection");
-        if (string.IsNullOrWhiteSpace(connection)) throw new ApiError(503, "Chưa cấu hình kết nối SQL Server.");
+        var connection = SqlServerConfiguration.ConnectionString(config);
         Connection = new SqlConnection(connection);
         Connection.Open();
         Transaction = Connection.BeginTransaction(IsolationLevel.Serializable);
+        Context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(Connection, options => options.CommandTimeout(20).MigrationsHistoryTable("__EFMigrationsHistory", "dbo")).Options);
+        Context.Database.UseTransaction(Transaction);
         Accounts = new SqlAccountsRepository(this);
         Templates = new SqlTemplatesRepository(this);
         Catalog = new SqlCatalogRepository(this);
@@ -54,13 +58,20 @@ public sealed class Db : IUnitOfWork
     }
     public object?[]? Row(string sql, params object?[] values) => Rows(sql, values).FirstOrDefault();
     public int Execute(string sql, params object?[] values) { using var command = Command(sql, values); return command.ExecuteNonQuery(); }
+    internal List<T> Entities<T>(string sql, params object?[] values) where T : class
+    {
+        using var command = Command(sql, values);
+        var parameters = command.Parameters.Cast<SqlParameter>().ToArray();
+        command.Parameters.Clear();
+        return Context.Set<T>().FromSqlRaw(sql, parameters.Cast<object>().ToArray()).AsNoTracking().ToList();
+    }
     public void CheckSchema()
     {
         foreach (var table in new[] { "TaiKhoan", "PhienDangNhap", "GioiHanDangNhap", "MauVanBan", "BanNhap", "ThietLapNguoiDung", "HoSoTrinhDuyet", "The", "DonVi", "PhienBanMau", "NhatKyQuanTri", "NangCapUngDung" })
             Rows($"SELECT TOP(0) * FROM dbo.{table}");
     }
     public void Commit() => Transaction.Commit();
-    public void Dispose() { Transaction.Dispose(); Connection.Dispose(); }
+    public void Dispose() { Context.Dispose(); Transaction.Dispose(); Connection.Dispose(); }
     public static JsonObject Object(object? value) => JsonNode.Parse((string)value!)!.AsObject();
     public static int Int(object? value) => Convert.ToInt32(value);
     public static bool Bool(object? value) => Convert.ToBoolean(value);

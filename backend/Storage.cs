@@ -10,7 +10,7 @@ public static partial class Storage
     public static readonly string[] Levels = ["LD", "CV", "KS", "VT", "GV"];
     [GeneratedRegex("^[A-Z0-9-]{1,40}$", RegexOptions.CultureInvariant)] private static partial Regex IdPattern();
     public static string Id(string id) { J.Require(IdPattern().IsMatch(id), "Mã mẫu gồm tối đa 40 chữ in hoa, số hoặc dấu gạch ngang."); return id; }
-    public static List<string> Units(IUnitOfWork db) => db.Catalog.ListActiveUnitNames().Select(r => (string)r[0]!).ToList();
+    public static List<string> Units(IUnitOfWork db) => db.Catalog.ListActiveUnitNames();
     public static List<string> ValidateUnits(IUnitOfWork db, JsonObject data)
     {
         var units = data.ContainsKey("units") ? data.Strings("units") : [];
@@ -19,10 +19,10 @@ public static partial class Storage
     }
     public static object Snapshot(IUnitOfWork db, Account user)
     {
-        var templates = db.Templates.ListPublished().Select(r => Db.Object(r[0])).ToArray();
+        var templates = db.Templates.ListPublished().Select(r => Db.Object(r.ContentJson)).ToArray();
         var state = new JsonObject();
-        foreach (var row in db.State.ListSettings(user.Profile)) state[(string)row[0]!] = Db.Object(row[1])["value"]?.DeepClone();
-        foreach (var row in db.State.ListDrafts(user.Profile)) state["workbench.draft." + row[0]] = Db.Object(row[1]);
+        foreach (var row in db.State.ListSettings(user.Profile)) state[row.Key] = Db.Object(row.ContentJson)["value"]?.DeepClone();
+        foreach (var row in db.State.ListDrafts(user.Profile)) state["workbench.draft." + row.TemplateId] = Db.Object(row.ContentJson);
         return new { state, templates, units = Units(db) };
     }
     public static void ValidateRules(string body, JsonNode? node)
@@ -70,7 +70,7 @@ public static partial class Storage
         if (draft) J.Require(db.Templates.FindPublishedId(record) is not null, "Không tìm thấy mẫu văn bản.");
         else if (key == "stpnd30.practice.fav")
         {
-            var names = db.Templates.ListIds().Select(r => (string)r[0]!).ToHashSet();
+            var names = db.Templates.ListIds().ToHashSet();
             J.Require(((JsonArray)value!).All(x => names.Contains(x!.GetValue<string>())), "Danh sách chứa mã mẫu không tồn tại.");
         }
         if (!draft) payload = new JsonObject { ["value"] = value?.DeepClone() }.ToJsonString();

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
+using VanBan.Data;
 
 namespace VanBan;
 
@@ -14,10 +15,16 @@ public static partial class Maintenance
     public static Task<bool> Run(string[] args, IConfiguration configuration)
     {
         var command = args.FirstOrDefault();
-        if (command is not ("--initialize" or "--create-admin" or "--import-content" or "--restore-private" or "--export-content" or "--verify-private")) return Task.FromResult(false);
+        if (command is not ("--initialize" or "--migrate" or "--create-admin" or "--import-content" or "--restore-private" or "--export-content" or "--verify-private")) return Task.FromResult(false);
         try
         {
-            if (command == "--restore-private")
+            if (command is "--initialize" or "--migrate")
+            {
+                J.Require(args.Length == 1, "Dùng --initialize hoặc --migrate, không thêm đối số.");
+                SchemaMigrator.Apply(configuration);
+                Console.WriteLine("Thao tác hoàn tất.");
+            }
+            else if (command == "--restore-private")
             {
                 J.Require(args.Length == 3, "Dùng --restore-private đường-dẫn.zip TênDatabaseMới");
                 Restore(configuration, args[1], args[2]);
@@ -25,7 +32,6 @@ public static partial class Maintenance
             else
             {
                 using var db = new Db(configuration);
-                if (command == "--initialize") db.Execute(Schema());
                 if (command == "--verify-private") { J.Require(args.Length == 2, "Dùng --verify-private đường-dẫn.zip"); Verify(db, args[1]); }
                 if (command == "--create-admin")
                 {
@@ -90,7 +96,7 @@ public static partial class Maintenance
         using var reader = new StreamReader(entry.Open()); var snapshot = JsonNode.Parse(reader.ReadToEnd())?.AsObject() ?? throw new ApiError(400, "Sao lưu không hợp lệ.");
         J.Require(snapshot.String("format") == "sqlserver-logical-private-v1" && snapshot["tables"] is JsonObject, "Không hỗ trợ định dạng sao lưu.");
         var tables = snapshot["tables"]!.AsObject(); J.Require(tables.Count == TableOrder.Length && TableOrder.All(tables.ContainsKey), "Sao lưu cần đầy đủ 12 bảng hiện tại.");
-        var original = configuration.GetConnectionString("DefaultConnection"); J.Require(!string.IsNullOrWhiteSpace(original), "Chưa cấu hình kết nối SQL Server.");
+        var original = SqlServerConfiguration.ConnectionString(configuration);
         var cs = new SqlConnectionStringBuilder(original); J.Require(!string.Equals(cs.InitialCatalog, target, StringComparison.OrdinalIgnoreCase), "Từ chối khôi phục vào database đang cấu hình. Hãy chọn database mới."); cs.InitialCatalog = "master";
         using (var master = new SqlConnection(cs.ConnectionString))
         {
@@ -116,6 +122,8 @@ public static partial class Maintenance
             if (identity) db.Execute($"SET IDENTITY_INSERT dbo.[{name}] OFF");
             var count = Db.Int(db.Row($"SELECT COUNT(*) FROM dbo.[{name}]")![0]); J.Require(count == rows.Count, "Số dòng khôi phục không khớp."); counts[name] = count;
         }
-        db.Commit(); Console.WriteLine(new JsonObject { ["database"] = target, ["counts"] = counts, ["sessions"] = "revoked; sign in again" }.ToJsonString());
+        db.Commit();
+        SchemaMigrator.Apply(config);
+        Console.WriteLine(new JsonObject { ["database"] = target, ["counts"] = counts, ["sessions"] = "revoked; sign in again" }.ToJsonString());
     }
 }

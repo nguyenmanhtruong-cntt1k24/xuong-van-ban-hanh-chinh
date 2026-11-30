@@ -5,7 +5,7 @@ namespace VanBan.Services;
 
 public sealed record AuthenticationResult(object Body, int StatusCode = 200, string? CookieToken = null);
 
-public sealed class AuthenticationService(IUnitOfWorkFactory units, ILoginThrottleRepository throttle)
+public sealed class AuthenticationService(IUnitOfWorkFactory units, ILoginThrottleRepository throttle) : IAuthenticationService
 {
     public object Current(HttpContext context)
     {

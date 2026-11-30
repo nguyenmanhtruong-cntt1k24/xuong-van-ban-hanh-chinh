@@ -1,3 +1,4 @@
+using VanBan.Entities;
 using VanBan.Repositories;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,7 +37,7 @@ public static partial class Auth
         }
         catch (FormatException) { return false; }
     }
-    public static Account From(object?[] row) => new(Db.Int(row[0]), (string)row[1]!, (string)row[2]!, (string)row[3]!, Db.Bool(row[4]), (string)row[5]!);
+    public static Account From(UserAccount account) => new(account.Id, account.Username, account.FullName, account.Role, account.IsActive, account.ProfileHash);
     public static string? Token(HttpContext context) => context.Request.Cookies.TryGetValue(Cookie, out var token) && TokenPattern().IsMatch(token) ? Hash(token) : null;
     public static Account Current(IUnitOfWork db, HttpContext context, bool accountHeader = true, bool editor = false)
     {
@@ -51,8 +52,8 @@ public static partial class Auth
     public static string Check(IUnitOfWork db, Account user, bool admin = false)
     {
         var row = db.Accounts.LockRole(user.Id);
-        if (row is null || !Db.Bool(row[1]) || (admin ? (string)row[0]! != "quantri" : (string)row[0]! is not ("quantri" or "bientap"))) throw new ApiError(403, "Bạn không có quyền thực hiện thao tác này.");
-        return (string)row[0]!;
+        if (row is null || !row.IsActive || (admin ? row.Role != "quantri" : row.Role is not ("quantri" or "bientap"))) throw new ApiError(403, "Bạn không có quyền thực hiện thao tác này.");
+        return row.Role;
     }
     public static void Throttle(ILoginThrottleRepository throttle, string key, int limit = 10, int minutes = 15)
     {
@@ -64,17 +65,17 @@ public static partial class Auth
         var name = J.Text(data, "name", 120); var login = Username(data.String("username")); var encoded = PasswordHash(data.String("password")); var profile = Random();
         J.Require(db.Accounts.LockUsername(login) is null, "Tên đăng nhập đã được sử dụng.");
         db.Accounts.InsertProfile(profile);
-        var id = Db.Int(db.Accounts.InsertAccount(login, name, encoded, role, profile, active)![0]);
+        var id = db.Accounts.InsertAccount(login, name, encoded, role, profile, active);
         return new Account(id, login, name, role, active, profile);
     }
     public static (Account User, string Token) Login(IUnitOfWork db, JsonObject data)
     {
         var login = Username(data.String("username"));
         var row = db.Accounts.FindLogin(login);
-        var valid = Matches(data.String("password"), row is null ? "pbkdf2_sha256$600000$dummy$" + new string('0', 64) : (string)row[6]!);
-        if (row is null || !valid || !Db.Bool(row[4])) throw new ApiError(401, "Tên đăng nhập hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.");
+        var valid = Matches(data.String("password"), row is null ? "pbkdf2_sha256$600000$dummy$" + new string('0', 64) : row.PasswordHash);
+        if (row is null || !valid || !row.IsActive) throw new ApiError(401, "Tên đăng nhập hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.");
         var token = Random();
-        db.Accounts.InsertSession(Hash(token), row[0]);
+        db.Accounts.InsertSession(Hash(token), row.Id);
         db.Accounts.ResetLoginAttempts(Hash("name:" + login));
         return (From(row), token);
     }
@@ -86,7 +87,7 @@ public static partial class Auth
     {
         var encoded = PasswordHash(data.String("password"));
         var row = db.Accounts.LockPassword(user.Id);
-        J.Require(row is not null && Matches(data.String("currentPassword"), (string)row[0]!), "Mật khẩu hiện tại không đúng.");
+        J.Require(row is not null && Matches(data.String("currentPassword"), row.PasswordHash), "Mật khẩu hiện tại không đúng.");
         db.Accounts.UpdatePassword(encoded, user.Id);
         db.Accounts.RevokeAccountSessions(user.Id);
     }

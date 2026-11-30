@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace VanBan.Services;
 
-public sealed class AiService(AuthenticationService authentication, IHttpClientFactory clients)
+public sealed class AiService(IAuthenticationService authentication, IHttpClientFactory clients) : IAiService
 {
     public async Task<string> Generate(HttpContext context, JsonObject data, CancellationToken cancellationToken)
     {

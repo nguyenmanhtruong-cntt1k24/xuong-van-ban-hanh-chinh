@@ -1,3 +1,4 @@
+using VanBan.Entities;
 using VanBan.Repositories;
 using System.Text.Json.Nodes;
 
@@ -15,15 +16,15 @@ public static class Management
     {
         var role = Auth.Check(db, user); var templates = new List<JsonObject>(); var trash = new List<JsonObject>();
         foreach (var r in db.Templates.ListManaged())
-        { var item = Db.Object(r[0]); item["active"] = Db.Bool(r[1]); item["version"] = Db.Int(r[3]); item["updatedAt"] = Db.Iso(r[4]); (Db.Bool(r[2]) ? trash : templates).Add(item); }
-        var tags = db.Catalog.ListTags().Select(r => new { id = Db.Int(r[0]), name = (string)r[1]!, count = templates.Count(t => t["tags"] is JsonArray a && a.Any(x => x?.GetValue<string>() == (string)r[1]!)) }).ToArray();
-        var units = db.Catalog.ListActiveUnits().Select(r => new { id = Db.Int(r[0]), name = (string)r[1]!, count = templates.Count(t => t["units"] is JsonArray a && a.Any(x => x?.GetValue<string>() == (string)r[1]!)) }).ToArray();
+        { var item = Db.Object(r.ContentJson); item["active"] = r.IsActive; item["version"] = r.Version; item["updatedAt"] = Db.Iso(r.UpdatedAt); (r.IsDeleted ? trash : templates).Add(item); }
+        var tags = db.Catalog.ListTags().Select(r => new { id = r.Id, name = r.Name, count = templates.Count(t => t["tags"] is JsonArray a && a.Any(x => x?.GetValue<string>() == r.Name)) }).ToArray();
+        var units = db.Catalog.ListActiveUnits().Select(r => new { id = r.Id, name = r.Name, count = templates.Count(t => t["units"] is JsonArray a && a.Any(x => x?.GetValue<string>() == r.Name)) }).ToArray();
         var users = role == "quantri" ? db.Accounts.ListActive().Select(r => Auth.From(r).Public()).ToArray() : [];
-        var activities = role == "quantri" ? db.Audit.ListRecent().Select(r => new { id = Db.Int(r[0]), action = r[1], target = r[2], at = Db.Iso(r[3]), actor = r[4] ?? "Hệ thống" }).ToArray() : [];
+        var activities = role == "quantri" ? db.Audit.ListRecent().Select(r => new { id = r.Entry.Id, action = r.Entry.Action, target = r.Entry.Target, at = Db.Iso(r.Entry.CreatedAt), actor = r.ActorName ?? "Hệ thống" }).ToArray() : [];
         return new { users, templates, trash = role == "quantri" ? trash : [], tags, units = units.Select(x => x.name), unitRecords = units, activities, role };
     }
-    public static List<object?[]> LockTags(IUnitOfWork db) => db.Catalog.LockTags();
-    public static List<object?[]> LockUnits(IUnitOfWork db) => db.Catalog.LockUnits();
+    public static List<Tag> LockTags(IUnitOfWork db) => db.Catalog.LockTags();
+    public static List<OrganizationalUnit> LockUnits(IUnitOfWork db) => db.Catalog.LockUnits();
     public static List<string> SplitTags(IEnumerable<string> names) => names.SelectMany(n => n.Split(',')).Select(n => n.Trim()).Where(n => n.Length > 0).Select(n => char.ToUpperInvariant(n[0]) + n[1..]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     public static List<string> EnsureTags(IUnitOfWork db, IEnumerable<string> names)
     {
@@ -33,11 +34,11 @@ public static class Management
             J.Require(name.Length <= 40, "Tên thẻ tối đa 40 ký tự.");
             var row = db.Catalog.FindTagName(name);
             if (row is null) db.Catalog.InsertTag(name);
-            result.Add(row is null ? name : (string)row[0]!);
+            result.Add(row ?? name);
         }
         return result.Distinct().ToList();
     }
-    static object?[] Template(IUnitOfWork db, string id) => db.Templates.LockTemplate(id) ?? throw new ApiError(400, "Không tìm thấy mẫu.");
+    static DocumentTemplate Template(IUnitOfWork db, string id) => db.Templates.LockTemplate(id) ?? throw new ApiError(400, "Không tìm thấy mẫu.");
     static void Content(IUnitOfWork db, JsonObject data)
     {
         foreach (var (key, max) in Fields) J.Text(data, key, max);
@@ -66,7 +67,7 @@ public static class Management
         if (kind == "history")
         {
             Template(db, id);
-            return new JsonObject { ["versions"] = new JsonArray(db.Templates.ListHistory(id).Select(r => (JsonNode)new JsonObject { ["version"] = Db.Int(r[0]), ["item"] = Db.Object(r[1]), ["active"] = Db.Bool(r[2]), ["deleted"] = Db.Bool(r[3]), ["at"] = Db.Iso(r[4]), ["actor"] = (string?)r[5] ?? "Hệ thống", ["action"] = (string)r[6]! }).ToArray()) };
+            return new JsonObject { ["versions"] = new JsonArray(db.Templates.ListHistory(id).Select(r => (JsonNode)new JsonObject { ["version"] = r.Version.Version, ["item"] = Db.Object(r.Version.ContentJson), ["active"] = r.Version.IsActive, ["deleted"] = r.Version.IsDeleted, ["at"] = Db.Iso(r.Version.CreatedAt), ["actor"] = r.ActorName ?? "Hệ thống", ["action"] = r.Version.Action }).ToArray()) };
         }
         LockTags(db); LockUnits(db);
         if (kind is "create-template" or "duplicate-template")
@@ -74,8 +75,8 @@ public static class Management
             JsonObject item; bool active;
             if (kind == "duplicate-template")
             {
-                var source = Template(db, Storage.Id(data.String("sourceId"))); J.Require(!Db.Bool(source[2]), "Không thể nhân bản mẫu trong thùng rác.");
-                item = Db.Object(source[0]); item["units"] = J.Array((item["units"] is JsonArray ? item.Strings("units") : []).Where(Storage.Units(db).Contains));
+                var source = Template(db, Storage.Id(data.String("sourceId"))); J.Require(!source.IsDeleted, "Không thể nhân bản mẫu trong thùng rác.");
+                item = Db.Object(source.ContentJson); item["units"] = J.Array((item["units"] is JsonArray ? item.Strings("units") : []).Where(Storage.Units(db).Contains));
                 var title = item.String("title"); item["title"] = title[..Math.Min(490, title.Length)] + " (bản sao)"; active = false;
             }
             else
@@ -87,7 +88,7 @@ public static class Management
             J.Require(db.Templates.LockId(id) is null, "Mã mẫu đã tồn tại, kể cả trong thùng rác. Hãy chọn mã khác.");
             db.Templates.Insert(id, item.String("cat"), item.String("title"), item.ToJsonString(), active); Record(db, user, id, kind); return new JsonObject { ["id"] = id };
         }
-        var row = Template(db, id); var current = Db.Object(row[0]); var isActive = Db.Bool(row[1]); var deleted = Db.Bool(row[2]); var version = Db.Int(row[3]);
+        var row = Template(db, id); var current = Db.Object(row.ContentJson); var deleted = row.IsDeleted; var version = row.Version;
         if (data.ContainsKey("expectedVersion")) J.Require(data.Integer("expectedVersion") == version, "Mẫu đã được người khác cập nhật. Hãy tải lại dữ liệu trước khi lưu.");
         if (kind == "restore-template") { J.Require(deleted, "Mẫu không nằm trong thùng rác."); Write(db, user, id, current, false, false, kind); return new JsonObject(); }
         J.Require(!deleted, "Mẫu đã nằm trong thùng rác. Hãy khôi phục trước.");
@@ -95,7 +96,7 @@ public static class Management
         else if (kind == "restore-version")
         {
             var saved = db.Templates.FindVersion(id, data.Integer("version")); J.Require(saved is not null, "Không tìm thấy phiên bản.");
-            current = Db.Object(saved![0]); current["tags"] = J.Array(EnsureTags(db, current.ContainsKey("tags") ? current.Strings("tags") : [])); current["units"] = J.Array((current.ContainsKey("units") ? current.Strings("units") : []).Where(Storage.Units(db).Contains)); Write(db, user, id, current, false, false, kind);
+            current = Db.Object(saved!.ContentJson); current["tags"] = J.Array(EnsureTags(db, current.ContainsKey("tags") ? current.Strings("tags") : [])); current["units"] = J.Array((current.ContainsKey("units") ? current.Strings("units") : []).Where(Storage.Units(db).Contains)); Write(db, user, id, current, false, false, kind);
         }
         else if (kind == "template")
         {
@@ -136,29 +137,29 @@ public static class Management
     {
         var kind = data.String("kind"); Auth.Check(db, user, kind == "delete-unit"); LockTags(db); var rows = LockUnits(db); var name = kind == "delete-unit" ? "" : J.Text(data, "name", 200); var id = kind == "create-unit" ? 0 : data.Integer("id");
         if (kind != "delete-unit") J.Require(db.Catalog.FindDuplicateUnit(name, id) is null, "Tên đơn vị đã tồn tại hoặc đã được gỡ. Hãy chọn tên khác.");
-        if (kind == "create-unit") { var created = Db.Int(db.Catalog.InsertUnit(name)![0]); Audit(db, user, kind, name); return new JsonObject { ["id"] = created }; }
-        var old = rows.FirstOrDefault(r => Db.Int(r[0]) == id && !Db.Bool(r[2])); J.Require(old is not null, "Không tìm thấy đơn vị. Vui lòng tải lại danh sách.");
-        Propagate(db, user, "units", (string)old![1]!, kind == "rename-unit" ? name : null, kind);
+        if (kind == "create-unit") { var created = db.Catalog.InsertUnit(name); Audit(db, user, kind, name); return new JsonObject { ["id"] = created }; }
+        var old = rows.FirstOrDefault(r => r.Id == id && !r.IsDeleted); J.Require(old is not null, "Không tìm thấy đơn vị. Vui lòng tải lại danh sách.");
+        Propagate(db, user, "units", old!.Name, kind == "rename-unit" ? name : null, kind);
         if (kind == "rename-unit") db.Catalog.RenameUnit(name, id); else db.Catalog.SoftDeleteUnit(id);
-        Audit(db, user, kind, old[1] + (name.Length > 0 ? " → " + name : "")); return new JsonObject();
+        Audit(db, user, kind, old!.Name + (name.Length > 0 ? " → " + name : "")); return new JsonObject();
     }
     static JsonObject ManageTag(IUnitOfWork db, Account user, JsonObject data)
     {
         var kind = data.String("kind"); Auth.Check(db, user, kind != "create-tag"); var rows = LockTags(db); LockUnits(db); var id = kind == "create-tag" ? 0 : data.Integer("id"); string? name = null;
         if (kind is "create-tag" or "rename-tag") { name = J.Text(data, "name", 40); J.Require(!name.Contains(','), "Mỗi lần nhập một thẻ riêng, không dùng dấu phẩy."); J.Require(db.Catalog.FindDuplicateTag(name, id) is null, "Tên thẻ đã tồn tại."); }
         if (kind == "create-tag") { db.Catalog.InsertTag(name); Audit(db, user, kind, name!); return new JsonObject(); }
-        var old = rows.FirstOrDefault(r => Db.Int(r[0]) == id); J.Require(old is not null, "Không tìm thấy thẻ. Vui lòng tải lại danh sách.");
-        if (kind == "merge-tag") { var target = data.Integer("targetId"); J.Require(target != id, "Chọn một thẻ đích khác thẻ nguồn."); name = (string?)rows.FirstOrDefault(r => Db.Int(r[0]) == target)?[1]; J.Require(name is not null, "Không tìm thấy thẻ đích."); }
-        Propagate(db, user, "tags", (string)old![1]!, name, kind);
+        var old = rows.FirstOrDefault(r => r.Id == id); J.Require(old is not null, "Không tìm thấy thẻ. Vui lòng tải lại danh sách.");
+        if (kind == "merge-tag") { var target = data.Integer("targetId"); J.Require(target != id, "Chọn một thẻ đích khác thẻ nguồn."); name = rows.FirstOrDefault(r => r.Id == target)?.Name; J.Require(name is not null, "Không tìm thấy thẻ đích."); }
+        Propagate(db, user, "tags", old!.Name, name, kind);
         if (kind == "rename-tag") db.Catalog.RenameTag(name, id); else db.Catalog.DeleteTag(id);
-        Audit(db, user, kind, old[1] + (name is not null ? " → " + name : "")); return new JsonObject();
+        Audit(db, user, kind, old!.Name + (name is not null ? " → " + name : "")); return new JsonObject();
     }
     static void Propagate(IUnitOfWork db, Account user, string field, string old, string? name, string action)
     {
         foreach (var r in db.Templates.LockAll())
         {
-            var item = Db.Object(r[1]); if (!item.ContainsKey(field) || !item.Strings(field).Contains(old)) continue;
-            item[field] = J.Array(item.Strings(field).Select(t => t == old ? name : t).Where(t => t is not null).Select(t => t!).Distinct()); Write(db, user, (string)r[0]!, item, Db.Bool(r[2]), Db.Bool(r[3]), action);
+            var item = Db.Object(r.ContentJson); if (!item.ContainsKey(field) || !item.Strings(field).Contains(old)) continue;
+            item[field] = J.Array(item.Strings(field).Select(t => t == old ? name : t).Where(t => t is not null).Select(t => t!).Distinct()); Write(db, user, r.Id, item, r.IsActive, r.IsDeleted, action);
         }
     }
 }

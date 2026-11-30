@@ -11,12 +11,12 @@ var tunnel = TunnelOptions.Read(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddSingleton<IUnitOfWorkFactory, SqlUnitOfWorkFactory>();
 builder.Services.AddSingleton<ILoginThrottleRepository, SqlLoginThrottleRepository>();
-builder.Services.AddScoped<AuthenticationService>();
-builder.Services.AddScoped<WorkspaceService>();
-builder.Services.AddScoped<AdministrationService>();
-builder.Services.AddScoped<HealthService>();
-builder.Services.AddScoped<AiService>();
-builder.Services.AddScoped<DocumentExportService>();
+builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+builder.Services.AddScoped<IWorkspaceService, WorkspaceService>();
+builder.Services.AddScoped<IAdministrationService, AdministrationService>();
+builder.Services.AddScoped<IHealthService, HealthService>();
+builder.Services.AddScoped<IAiService, AiService>();
+builder.Services.AddScoped<IDocumentExportService, DocumentExportService>();
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 2_000_000);
 builder.Services.AddHttpClient("ai", client => client.Timeout = TimeSpan.FromSeconds(120));
 // Forwarded headers are disabled unless exact reverse-proxy IPs are configured.

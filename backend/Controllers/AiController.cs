@@ -4,7 +4,7 @@ using VanBan.Services;
 namespace VanBan.Controllers;
 
 [Route("api/ai")]
-public sealed class AiController(AiService service) : ControllerBase
+public sealed class AiController(IAiService service) : ControllerBase
 {
     [HttpPost]
     public async Task<IResult> Generate()

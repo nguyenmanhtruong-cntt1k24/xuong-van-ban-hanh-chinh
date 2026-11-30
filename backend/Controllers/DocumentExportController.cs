@@ -4,7 +4,7 @@ using VanBan.Services;
 namespace VanBan.Controllers;
 
 [Route("api/export")]
-public sealed class DocumentExportController(DocumentExportService service) : ControllerBase
+public sealed class DocumentExportController(IDocumentExportService service) : ControllerBase
 {
     [HttpPost]
     public async Task<IResult> Export()

@@ -3,7 +3,7 @@ using VanBan.Repositories;
 
 namespace VanBan.Services;
 
-public sealed class WorkspaceService(IUnitOfWorkFactory units)
+public sealed class WorkspaceService(IUnitOfWorkFactory units) : IWorkspaceService
 {
     public object Snapshot(HttpContext context)
     {

@@ -3,7 +3,7 @@ using VanBan.Repositories;
 
 namespace VanBan.Services;
 
-public sealed class AdministrationService(IUnitOfWorkFactory units)
+public sealed class AdministrationService(IUnitOfWorkFactory units) : IAdministrationService
 {
     public object Snapshot(HttpContext context)
     {
